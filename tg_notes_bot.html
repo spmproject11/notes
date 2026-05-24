@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Notes Bot</title>
+<script src="https://cdn.jsdelivr.net/npm/uuid@9.0.0/dist/umd/uuidv4.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: #1c1c1e;
+    color: #fff;
+    min-height: 100vh;
+    padding-bottom: 80px;
+  }
+  .header {
+    background: #2c2c2e;
+    padding: 16px 20px 12px;
+    border-bottom: 0.5px solid #3a3a3c;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .header h1 { font-size: 20px; font-weight: 600; }
+  .header p { font-size: 13px; color: #8e8e93; margin-top: 2px; }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    padding: 12px 20px;
+    background: #1c1c1e;
+    border-bottom: 0.5px solid #2c2c2e;
+  }
+  .tab {
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 500;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab.active { background: #0a84ff; color: #fff; }
+  .tab:not(.active) { background: #2c2c2e; color: #8e8e93; }
+  .section { padding: 16px 20px; }
+  .section-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #8e8e93;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+  }
+  .note-card {
+    background: #2c2c2e;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    border: 0.5px solid #3a3a3c;
+    position: relative;
+    transition: opacity 0.3s;
+  }
+  .note-card.priority {
+    border: 1.5px solid #ff453a;
+    background: #2c1f1f;
+  }
+  .note-card.done { opacity: 0.4; }
+  .note-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .check-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid #3a3a3c;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-top: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .check-btn.checked {
+    background: #30d158;
+    border-color: #30d158;
+  }
+  .check-btn.checked::after {
+    content: '✓';
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .note-content { flex: 1; }
+  .note-title {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .note-title.bold { font-weight: 700; }
+  .priority-badge {
+    color: #ff453a;
+    font-size: 16px;
+    font-weight: 800;
+  }
+  .note-meta {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .meta-chip {
+    font-size: 11px;
+    color: #8e8e93;
+    background: #1c1c1e;
+    padding: 3px 8px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .meta-chip.remind { color: #ffd60a; }
+  .meta-chip.duration { color: #64d2ff; }
+  .note-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 0.5px solid #3a3a3c;
+  }
+  .action-btn {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 0.5px solid #3a3a3c;
+    background: #1c1c1e;
+    color: #8e8e93;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .action-btn:hover { background: #3a3a3c; color: #fff; }
+  .action-btn.star { color: #ffd60a; border-color: #ffd60a44; }
+  .action-btn.delete { color: #ff453a; border-color: #ff453a44; }
+  .add-btn {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #0a84ff;
+    color: #fff;
+    font-size: 28px;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(10,132,255,0.4);
+    z-index: 20;
+    transition: transform 0.2s;
+  }
+  .add-btn:active { transform: scale(0.92); }
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 30;
+    display: flex;
+    align-items: flex-end;
+  }
+  .modal {
+    background: #2c2c2e;
+    border-radius: 20px 20px 0 0;
+    padding: 20px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .modal h2 { font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+  .form-group { margin-bottom: 14px; }
+  .form-group label { font-size: 12px; color: #8e8e93; margin-bottom: 6px; display: block; }
+  .form-group input, .form-group textarea {
+    width: 100%;
+    background: #1c1c1e;
+    border: 0.5px solid #3a3a3c;
+    border-radius: 10px;
+    padding: 10px 12px;
+    color: #fff;
+    font-size: 15px;
+    outline: none;
+    font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  .form-group input:focus, .form-group textarea:focus { border-color: #0a84ff; }
+  .form-group textarea { resize: vertical; min-height: 60px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal-btns { display: flex; gap: 10px; margin-top: 6px; }
+  .btn-primary {
+    flex: 1;
+    padding: 13px;
+    background: #0a84ff;
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-cancel {
+    flex: 1;
+    padding: 13px;
+    background: #3a3a3c;
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .notification {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #30d158;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 50;
+    animation: fadeInOut 3s forwards;
+    white-space: nowrap;
+  }
+  .notification.warn { background: #ffd60a; color: #000; }
+  .notification.remind { background: #ff9f0a; color: #fff; }
+  @keyframes fadeInOut {
+    0% { opacity: 0; top: 24px; }
+    15% { opacity: 1; top: 16px; }
+    70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .empty {
+    text-align: center;
+    color: #48484a;
+    padding: 40px 20px;
+    font-size: 15px;
+  }
+  .priority-hint {
+    font-size: 12px;
+    color: #ff9f0a;
+    background: #2c2000;
+    border: 0.5px solid #ff9f0a44;
+    padding: 8px 12px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+  .promote-btn {
+    font-size: 12px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    border: 0.5px solid #ffd60a44;
+    background: #1c1c00;
+    color: #ffd60a;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .promote-btn:hover { background: #2c2c00; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📝 Мои заметки</h1>
+  <p id="subtitle">Загрузка...</p>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="setTab('active')">Активные</button>
+  <button class="tab" onclick="setTab('done')">Выполненные</button>
+</div>
+
+<div id="app"></div>
+
+<button class="add-btn" onclick="openModal()" title="Добавить заметку">+</button>
+
+<div id="modal-backdrop" class="modal-backdrop" style="display:none">
+  <div class="modal">
+    <h2 id="modal-title">Новая заметка</h2>
+    <div class="form-group">
+      <label>Заголовок *</label>
+      <input id="f-title" type="text" placeholder="Что нужно сделать?">
+    </div>
+    <div class="form-group">
+      <label>Описание</label>
+      <textarea id="f-desc" placeholder="Подробности..."></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Дата и время</label>
+        <input id="f-time" type="datetime-local">
+      </div>
+      <div class="form-group">
+        <label>Длительность (мин)</label>
+        <input id="f-duration" type="number" min="1" placeholder="30">
+      </div>
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closeModal()">Отмена</button>
+      <button class="btn-primary" onclick="saveNote()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'tg_notes_v1';
+let notes = [];
+let currentTab = 'active';
+let editId = null;
+let reminderTimers = {};
+
+async function loadNotes() {
+  try {
+    const r = await window.storage.get(STORAGE_KEY);
+    if (r && r.value) notes = JSON.parse(r.value);
+  } catch(e) { notes = []; }
+  scheduleAllReminders();
+  render();
+  updateSubtitle();
+}
+
+async function saveNotes() {
+  try { await window.storage.set(STORAGE_KEY, JSON.stringify(notes)); } catch(e) {}
+}
+
+function updateSubtitle() {
+  const prio = notes.filter(n => n.priority && !n.done).length;
+  const total = notes.filter(n => !n.done).length;
+  document.getElementById('subtitle').textContent =
+    `Активных: ${total} · Главных: ${prio}/3`;
+}
+
+function priorityCount() {
+  return notes.filter(n => n.priority && !n.done).length;
+}
+
+function setTab(t) {
+  currentTab = t;
+  document.querySelectorAll('.tab').forEach((b,i) => {
+    b.classList.toggle('active', (i===0 && t==='active') || (i===1 && t==='done'));
+  });
+  render();
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const filtered = notes.filter(n => currentTab === 'active' ? !n.done : n.done);
+  if (!filtered.length) {
+    app.innerHTML = `<div class="empty">${currentTab === 'active' ? 'Нет активных заметок.<br>Нажмите + чтобы добавить.' : 'Нет выполненных заметок.'}</div>`;
+    return;
+  }
+  const prio = filtered.filter(n => n.priority);
+  const normal = filtered.filter(n => !n.priority);
+  let html = '';
+  if (prio.length && currentTab === 'active') {
+    html += `<div class="section"><div class="section-label">⭐ Главные цели</div>`;
+    if (priorityCount() < 3) {
+      html += `<div class="priority-hint">Можно добавить ещё ${3 - priorityCount()} главных цели</div>`;
+    }
+    prio.forEach(n => html += noteCard(n));
+    html += `</div>`;
+  }
+  if (normal.length) {
+    html += `<div class="section">`;
+    if (currentTab === 'active') html += `<div class="section-label">Остальные задачи</div>`;
+    normal.forEach(n => html += noteCard(n));
+    html += `</div>`;
+  }
+  if (currentTab === 'done') {
+    html = `<div class="section"><div class="section-label">Выполнено</div>`;
+    filtered.forEach(n => html += noteCard(n));
+    html += `</div>`;
+  }
+  app.innerHTML = html;
+}
+
+function noteCard(n) {
+  const timeStr = n.scheduledTime ? new Date(n.scheduledTime).toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}) : '';
+  const canPromote = !n.priority && !n.done && priorityCount() < 3;
+  return `
+  <div class="note-card ${n.priority ? 'priority' : ''} ${n.done ? 'done' : ''}" id="card-${n.id}">
+    <div class="note-top">
+      <button class="check-btn ${n.done ? 'checked' : ''}" onclick="toggleDone('${n.id}')" title="Отметить выполненным"></button>
+      <div class="note-content">
+        <div class="note-title ${n.priority ? 'bold' : ''}">
+          ${n.priority ? '<span class="priority-badge">!</span>' : ''}
+          ${escHtml(n.title)}
+        </div>
+        ${n.desc ? `<div style="font-size:13px;color:#8e8e93;margin-top:4px">${escHtml(n.desc)}</div>` : ''}
+        <div class="note-meta">
+          ${timeStr ? `<span class="meta-chip remind">🕐 ${timeStr}</span>` : ''}
+          ${n.duration ? `<span class="meta-chip duration">⏱ ${n.duration} мин</span>` : ''}
+        </div>
+      </div>
+    </div>
+    ${!n.done ? `
+    <div class="note-actions">
+      ${n.priority
+        ? `<button class="action-btn star" onclick="togglePriority('${n.id}')">★ Убрать из главных</button>`
+        : (canPromote ? `<button class="promote-btn" onclick="togglePriority('${n.id}')">⭐ Сделать главной</button>` : '')
+      }
+      <button class="action-btn" onclick="editNote('${n.id}')">✏️ Изменить</button>
+      <button class="action-btn delete" onclick="deleteNote('${n.id}')">🗑 Удалить</button>
+    </div>` : `
+    <div class="note-actions">
+      <button class="action-btn delete" onclick="deleteNote('${n.id}')">🗑 Удалить</button>
+    </div>`}
+  </div>`;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function openModal(id) {
+  editId = id || null;
+  document.getElementById('modal-title').textContent = id ? 'Изменить заметку' : 'Новая заметка';
+  if (id) {
+    const n = notes.find(x => x.id === id);
+    document.getElementById('f-title').value = n.title;
+    document.getElementById('f-desc').value = n.desc || '';
+    document.getElementById('f-time').value = n.scheduledTime ? n.scheduledTime.slice(0,16) : '';
+    document.getElementById('f-duration').value = n.duration || '';
+  } else {
+    document.getElementById('f-title').value = '';
+    document.getElementById('f-desc').value = '';
+    document.getElementById('f-time').value = '';
+    document.getElementById('f-duration').value = '';
+  }
+  document.getElementById('modal-backdrop').style.display = 'flex';
+}
+
+function closeModal() {
+  document.getElementById('modal-backdrop').style.display = 'none';
+  editId = null;
+}
+
+function saveNote() {
+  const title = document.getElementById('f-title').value.trim();
+  if (!title) { showNotif('Введите заголовок!', 'warn'); return; }
+  const scheduledTime = document.getElementById('f-time').value || null;
+  const duration = parseInt(document.getElementById('f-duration').value) || null;
+  const desc = document.getElementById('f-desc').value.trim();
+  if (editId) {
+    const idx = notes.findIndex(n => n.id === editId);
+    notes[idx] = { ...notes[idx], title, desc, scheduledTime, duration };
+    clearTimeout(reminderTimers[editId]);
+    scheduleReminder(notes[idx]);
+  } else {
+    const n = { id: Date.now().toString(36) + Math.random().toString(36).slice(2), title, desc, scheduledTime, duration, priority: false, done: false, created: Date.now() };
+    notes.unshift(n);
+    scheduleReminder(n);
+  }
+  saveNotes();
+  closeModal();
+  render();
+  updateSubtitle();
+  showNotif(editId ? 'Заметка обновлена' : 'Заметка добавлена');
+}
+
+function toggleDone(id) {
+  const n = notes.find(x => x.id === id);
+  n.done = !n.done;
+  if (n.done) {
+    n.priority = false;
+    clearTimeout(reminderTimers[id]);
+    showNotif('Цель выполнена! ✓');
+  }
+  saveNotes();
+  render();
+  updateSubtitle();
+}
+
+function togglePriority(id) {
+  const n = notes.find(x => x.id === id);
+  if (!n.priority && priorityCount() >= 3) { showNotif('Максимум 3 главных цели!', 'warn'); return; }
+  n.priority = !n.priority;
+  saveNotes();
+  render();
+  updateSubtitle();
+}
+
+function deleteNote(id) {
+  clearTimeout(reminderTimers[id]);
+  notes = notes.filter(n => n.id !== id);
+  saveNotes();
+  render();
+  updateSubtitle();
+}
+
+function editNote(id) { openModal(id); }
+
+function scheduleReminder(n) {
+  if (!n.scheduledTime || n.done) return;
+  const t = new Date(n.scheduledTime).getTime() - 15 * 60 * 1000;
+  const diff = t - Date.now();
+  if (diff > 0 && diff < 24 * 60 * 60 * 1000) {
+    reminderTimers[n.id] = setTimeout(() => {
+      showNotif(`⏰ Через 15 мин: ${n.title}`, 'remind');
+    }, diff);
+  }
+}
+
+function scheduleAllReminders() {
+  notes.forEach(n => scheduleReminder(n));
+}
+
+function showNotif(msg, type) {
+  const el = document.createElement('div');
+  el.className = 'notification' + (type ? ' ' + type : '');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3100);
+}
+
+document.getElementById('modal-backdrop').addEventListener('click', e => {
+  if (e.target === document.getElementById('modal-backdrop')) closeModal();
+});
+
+loadNotes();
+</script>
+</body>
+</html>
